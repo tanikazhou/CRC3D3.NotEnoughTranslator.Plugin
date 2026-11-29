@@ -11,10 +11,11 @@ This document describes the current foundation for plugin development and integr
 | UI | I2 CSV terms and refresh, replacement and dumping of individual uGUI sprites including atlas entries, TMP font replacement and fallback | In-game UI coverage |
 | General text | JSONL loading, KAG and UI contextual exact matching, regex replacement, query API, KAG tags, TMP and uGUI display hooks, legacy TextMesh scene and fishing UI hooks | In-game coverage and XUAT interaction |
 | Texture replacement | PNG / JPG / JPEG indexing, reading data by texture name, in-place replacement at the sprite load entry and on uGUI image assignment, original dumps on a miss, reload and unload | Atlas sub-rects, non-Texture2D textures, and asynchronous load paths |
+| Random names (opt-in) | JSONL loading, getter and button postfixes | In-game check of every caller |
 
 This is a foundation, not a claim of complete game text or image coverage. Each module can be enabled or disabled independently.
 
-XUAT interop is shared infrastructure, not a fourth translation module. It protects recorded NET translations but does not supply the missing general text display hooks.
+XUAT interop is shared infrastructure, not another translation module. It protects recorded NET translations but does not supply the missing general text display hooks.
 
 ## 2. Design Constraints
 
@@ -23,7 +24,7 @@ XUAT interop is shared infrastructure, not a fourth translation module. It prote
 - Do not use LRU or text hit/miss caches. Compile regex rules during loading and match them directly during queries.
 - XUAT protection records returned translations only, without caching source-to-result queries or adding, detecting, or stripping special markers.
 - Use .NET regex syntax with secondary exact translation of captures, without custom `Unescape` processing.
-- Read JSONL only in the general text module; do not introduce a TXT compatibility layer.
+- Read JSONL only in the general text module; do not introduce a TXT compatibility layer. The random-name module uses the same JSONL format.
 - Target CRC3D3's Unity text components and resource APIs.
 - Translate at display or query boundaries, without modifying the game's business data in place.
 
@@ -37,6 +38,7 @@ Paths below are relative to `BepInEx/NotEnoughTranslator`. They follow JAT's mod
 | UI sprites | `UI/Sprite` | |
 | General text | `Text` | `Dump/Text` |
 | Texture replacement | `Texture` | `Dump/Texture` |
+| Random names | `RandomName` | None |
 
 Each loader scans only its own resource subtree, never the shared root or dump directories. ZIP packs must also be placed in the corresponding text module's subtree.
 
@@ -64,6 +66,13 @@ Images under Texture
   -> TextureReplacementCatalog path index
   -> TextureReplaceManager
   -> TextureReplacePatch (AssetBundle.LoadAsset(string, Type) / Image.sprite)
+
+RandomName: JSONL / ZIP
+  -> AsyncTranslationLoader
+  -> TextTranslations (regex rows ignored)
+  -> RandomNameTranslateManager (ScopedLookupCatalog)
+  -> RandomNameTranslatePatch -> Random-name getters, before the game stores the name
+  -> RandomNameButtonTranslatePatch -> SetRandomName on four name panels, writes the selected input field
 ```
 
 The two text modules share loading infrastructure, but keep their resource channels and consumers separate. `TranslationCatalog` handles exact and regex queries; `ResourceModule<T>` manages loading tasks and publishes results on the main thread.
@@ -85,7 +94,7 @@ There is no need to change the game's language list, language indices, or Source
 
 ## 5. Lifecycle and Threading
 
-All three managers provide `Init` / `Reload` / `Unload`, called on Unity's main thread. Resource loading is completion-driven, with no per-frame `Tick` calls.
+Each manager provides `Init` / `Reload` / `Unload`, called on Unity's main thread. Resource loading is completion-driven, with no per-frame `Tick` calls.
 
 - Translation-file reading, JSON / CSV parsing, regex compilation, and texture-path scanning run in the background without calling Unity APIs.
 - Awaiting a load captures Unity's synchronization context; completion resumes on the main thread to publish the result, without polling task status.
@@ -106,7 +115,7 @@ The UI sprite switch controls its own resource snapshot. The manager indexes `UI
 
 The UI manager loads configured TMP fonts on Unity's main thread at startup. `TmpFontReplacePatch` registers the fallback with `TMP_Settings` and applies the primary font when TMP components enable or reload their font. Its configuration takes effect on game restart. [Font setup](../../README.md#using-a-textmesh-pro-font)
 
-After publication, general text refreshes active labels from their sources. A weak component record holds the source while the component displays its NET translation, so reloading or disabling the module can replace or restore it. Prefab labels are also checked on enable. Scenario text uses the new catalog when it is next read from KAG, and texture replacements apply the next time an asset loads.
+After publication, general text refreshes active labels from their sources. A weak component record holds the source while the component displays its NET translation, so reloading or disabling the module can replace or restore it. Prefab labels are also checked on enable. Scenario text uses the new catalog when it is next read from KAG, and texture replacements apply the next time an asset loads. The random-name module affects only names generated after a reload; names already stored do not change.
 
 ### Harmony Patch IDs
 
@@ -122,6 +131,8 @@ Following JAT, each patch class declares an explicit, stable, lowercase `Harmony
 | `TextTranslatePatch` | `github.meidopromotionassociation.crc3d3.notenoughtranslator.plugin.hooks.text.texttranslatepatch` |
 | `UiTextDisplayPatch` | `github.meidopromotionassociation.crc3d3.notenoughtranslator.plugin.hooks.text.uitextdisplaypatch` |
 | `XUATInterop` | `github.meidopromotionassociation.crc3d3.notenoughtranslator.plugin.utils.xuatinterop` |
+| `RandomNameTranslatePatch` | `github.meidopromotionassociation.crc3d3.notenoughtranslator.plugin.hooks.status.randomnametranslatepatch` |
+| `RandomNameButtonTranslatePatch` | `github.meidopromotionassociation.crc3d3.notenoughtranslator.plugin.hooks.ui.randomnamebuttontranslatepatch` |
 
 These are Harmony owner IDs, not the BepInEx plugin GUID; the plugin GUID remains unchanged. Future patch classes should declare their own IDs rather than reuse a module-level shorthand.
 
@@ -136,8 +147,13 @@ I2 callbacks and KAG display methods have a scoped bypass for component translat
 | `UITranslateManager` | `TryGetTranslation(term, out translation)` | Text lookup by I2 term |
 | `TextTranslateManager` | `TryGetTranslation(sourceText, out translation)` | Exact matching first, then regex rules |
 | `TextureReplaceManager` | `TryGetReplacement(textureName, out data)` | Encoded replacement-image bytes |
+| `RandomNameTranslateManager` | `TryGetTranslation(original, out translation)` | Exact match of a generated random name |
 
-All three expose `IsLoaded`, `IsLoading`, `EntryCount`, and `IsHookInstalled`. The text module also exposes `ExactCount` / `RegexCount`; the texture module also exposes `HasReplacement`, which queries the index without reading files.
+All four expose `IsLoaded`, `IsLoading`, `EntryCount`, and `IsHookInstalled`. The text module also exposes `ExactCount` / `RegexCount`; the texture module also exposes `HasReplacement`, which queries the index without reading files. The random-name module also exposes `IsButtonHookInstalled`.
+
+The random-name module is a named exception to the rule "translate at display or query boundaries" (section 2). Both hooks change a value that the game then stores in the character status and the save. The getter postfix changes the default name that the game stores. The button postfix writes the translation into the input field of the pressed button through the field's `text` setter. The game's own `onValueChanged` listener then stores it, as it stores a typed name. NET writes no status member itself. The button hook reads only the field of the pressed button, so a typed name is never translated. For these reasons, the `8RandomName` switch is disabled by default.
+
+The button hook reaches `TMP_InputField.text` through reflection, so the build needs no `Unity.TextMeshPro.dll`. At installation it checks each field of the four panels, in order: the panel declares the instance field, the field type derives from `TMPro.TMP_InputField`, and `TMP_InputField` declares a read-write `string` property `text`. If a check fails, the log names the failed check, and no button patch is installed. A failed field check also names the panel and the field. The manager installs the getter patch and the button patch independently, and logs the state of both.
 
 ### Dump Infrastructure
 
@@ -161,6 +177,7 @@ Source entry points:
 - [UITranslateManager.cs](../../CRC3D3.NotEnoughTranslator.Plugin/Manger/UITranslateManager.cs)
 - [TextTranslateManager.cs](../../CRC3D3.NotEnoughTranslator.Plugin/Manger/TextTranslateManager.cs)
 - [TextureReplaceManager.cs](../../CRC3D3.NotEnoughTranslator.Plugin/Manger/TextureReplaceManager.cs)
+- [RandomNameTranslateManager.cs](../../CRC3D3.NotEnoughTranslator.Plugin/Manger/RandomNameTranslateManager.cs)
 - [ResourceModule.cs](../../CRC3D3.NotEnoughTranslator.Plugin/Loader/ResourceModule.cs)
 - [DumpManager.cs](../../CRC3D3.NotEnoughTranslator.Plugin/Manger/DumpManager.cs)
 

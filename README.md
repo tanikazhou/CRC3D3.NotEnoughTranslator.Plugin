@@ -83,6 +83,7 @@ CRC3D3/  (game directory)
 | `UI/Sprite/` | PNG, JPG, or JPEG files named after individual UI sprites |
 | `Text/` | General text translations in JSONL files, either loose or in ZIP archives |
 | `Texture/` | PNG, JPG, or JPEG files named after whole textures |
+| `RandomName/` | Random-name translations in JSONL files, opt-in ([scoped lookups](Document/English/TranslationGuide.md#9-scoped-lookups)) |
 
 ### Using a TextMesh Pro Font
 
@@ -209,6 +210,7 @@ CRC3D3/  （游戏目录）
 | `UI/Sprite/` | 按单张 UI 精灵名称命名的 PNG、JPG 或 JPEG |
 | `Text/` | 通用文本 JSONL，支持单独文件和 ZIP 压缩包 |
 | `Texture/` | 按整张纹理名称命名的 PNG、JPG 或 JPEG |
+| `RandomName/` | 随机名字 JSONL，需手动启用（[独立范围查询](Document/简体中文_SimplifiedChinese/翻译指南.md#9-独立范围查询)） |
 
 ### 使用 TextMesh Pro 字体
 

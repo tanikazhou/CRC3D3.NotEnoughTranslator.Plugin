@@ -14,6 +14,7 @@ UI translations apply through I2 lookups. General text covers system messages, A
 - UI sprite directory: `BepInEx/NotEnoughTranslator/UI/Sprite`
 - General text directory: `BepInEx/NotEnoughTranslator/Text`
 - Texture directory: `BepInEx/NotEnoughTranslator/Texture`
+- Random-name directory: `BepInEx/NotEnoughTranslator/RandomName`
 - Dump root: `BepInEx/NotEnoughTranslator/Dump`
 
 All paths are relative to the game root.
@@ -32,6 +33,8 @@ BepInEx/
       text-pack.zip
     Texture/
       button.png
+    RandomName/
+      random-names.jsonl
     Dump/
       UI/
         Text/
@@ -40,7 +43,7 @@ BepInEx/
       Texture/
 ```
 
-NET follows JAT's module directory layout without the target-language layer. It recursively reads UI CSV files from `UI/Text`, UI sprite images from `UI/Sprite`, general-text JSONL from `Text`, and whole-texture images from `Texture`. Files and archives must be in their corresponding resource directory, and `Dump` is never scanned for translations.
+NET follows JAT's module directory layout without the target-language layer. It recursively reads UI CSV files from `UI/Text`, UI sprite images from `UI/Sprite`, general-text JSONL from `Text`, and whole-texture images from `Texture`. Files and archives must be in their corresponding resource directory, and `Dump` is never scanned for translations. Scoped folders such as `RandomName` hold JSONL rows that never enter the general-text dictionary; see [section 9](#9-scoped-lookups).
 
 When migrating the old layout, move UI CSV files into `UI/Text`, general-text JSONL files into `Text`, and rename `Textures` to `Texture`. Place ZIP packs inside the corresponding text module's directory; there is no compatibility scan of the old shared root.
 
@@ -477,7 +480,7 @@ Place PNG / JPG / JPEG files in `Texture` or its subdirectories.
 
 ## 6. Module Switches and Reloading
 
-- `3UI/Enabled` controls I2 text, and `3UI/EnableUISpriteReplace` controls UI sprites. `4Text/Enabled` controls general text and `5Textures/Enabled` controls whole textures.
+- `3UI/Enabled` controls I2 text, and `3UI/EnableUISpriteReplace` controls UI sprites. `4Text/Enabled` controls general text and `5Textures/Enabled` controls whole textures. `8RandomName/Enabled/启用` controls random names and is disabled by default (section 9).
 - Changing these switches, the regex timeout, or the ZIP loading order triggers resource reloading on the main thread.
 - Under `[3UI]`, `EnableTMPFontReplace` controls TMP primary font replacement. Font settings take effect on the next game start. [Font setup](../../README.md#using-a-textmesh-pro-font)
 - Configure the `ReloadTranslateResource` shortcut to reload manually. It is unbound by default and triggers only once per key press.
@@ -515,3 +518,28 @@ NET can coexist with XUnity.AutoTranslator through JAT-style `IsTranslatable` de
 - Successful resource reloads or module unloading clear that module's translation records. Existing components still follow the refresh limitations described earlier; recording text does not itself refresh the display.
 
 Translation records are deduplication sets, not source-to-result caches, and introduce no LRU. Decision failures leave XUAT in control instead of blocking all text. See [module architecture](ModuleArchitecture.md#7-xuat-interoperability) for integration APIs, display-ownership state, and lifecycle.
+
+## 9. Scoped Lookups
+
+Some game strings need a translation that must stay out of the general-text dictionary. The same Japanese string can be a random name and a label elsewhere, with different translations. Also, the general-text display hooks translate every TMP and uGUI label whose text equals a general entry, so a name in `Text` would also change a label that shows a typed name. So each scoped kind has its own folder, dictionary, and switch.
+
+| Kind | Folder | Switch | Key |
+| --- | --- | --- | --- |
+| Random names | `RandomName` | `Enabled/启用` in `8RandomName`, disabled by default | A name from a random-name getter or a random-name button |
+
+Scoped files use the general-text JSONL format of section 4 with `original` and `text`, and exact matching only. Rows with `"regex":true` are ignored, and the load log counts them. Loading order, overrides, subdirectories, and ZIP packs follow section 2.
+
+```jsonl
+{"original":"心","text":"Kokoro"}
+```
+
+Random names:
+
+- The getter hook replaces the result of the three random-name getters (last name, first name, and player name). It covers the default names when an edit screen opens and when a new player status starts.
+- The button hook covers the three random buttons (last name, first name, and nickname) on each of the four name panels. After the game writes the random name into the input field, the hook replaces it with the translation.
+- In both cases, the game then stores the translation as it stores a typed name. The switch is disabled by default because the button hook reads private game fields, and because the game stores the translated name.
+- The button hook reads only the field of the pressed button. A name that the player typed is never translated.
+- One key has one translation for all getters and buttons.
+- Names already stored in a character or a save do not change. A reload affects only names generated afterwards.
+- The game keeps at most 10 text elements of a stored last or first name, and 15 of a nickname. A text element is one visible character. Keep translations within these limits.
+- Scoped kinds have no dump. Their source lists are small and fixed.
