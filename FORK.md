@@ -22,7 +22,7 @@ NET can translate the random names on the heroine and protagonist edit screens: 
 
 - Folder: `BepInEx/NotEnoughTranslator/RandomName`, with JSONL rows that have `original` and `text`, exact matches only. These rows never enter the `Text` dictionary. Upstream's UI text hook translates every label that equals a `Text` row, so a name there would also change a label that shows a typed name.
 - Hooks: a postfix on the three default-name getters of `MaidRandomName`, and a postfix on `SetRandomName(string)` of the four name panels. The button hook writes the translation into the input field of the pressed button, and the game stores it as it stores a typed name. A name that the player typed is never translated. Upstream's UI text hook skips input fields, so it does not reach these names.
-- Switch: `8RandomName/Enabled`, off by default, because the button hook reads private game fields and the game stores the translated name in the save.
+- Switch: `8RandomName/Enabled`, on by default in `tnkz/main`. The topic branch has it off, because the button hook reads private game fields and the game stores the translated name in the save.
 - Not translated: the default nickname when a screen opens. It is the cast's own nickname from the cast data, not a random name. Names that are already stored do not change.
 - Tested in the second trial: the getters and all three buttons on the initial edit screens. In the retail game 1.0.0 (2026-11-28), the install checks of both hooks pass with the old build. Not seen on screen yet: the protagonist and heroine status panels.
 

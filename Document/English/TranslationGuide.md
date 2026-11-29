@@ -480,7 +480,7 @@ Place PNG / JPG / JPEG files in `Texture` or its subdirectories.
 
 ## 6. Module Switches and Reloading
 
-- `3UI/Enabled` controls I2 text, and `3UI/EnableUISpriteReplace` controls UI sprites. `4Text/Enabled` controls general text and `5Textures/Enabled` controls whole textures. `8RandomName/Enabled/启用` controls random names and is disabled by default (section 9).
+- `3UI/Enabled` controls I2 text, and `3UI/EnableUISpriteReplace` controls UI sprites. `4Text/Enabled` controls general text and `5Textures/Enabled` controls whole textures. `8RandomName/Enabled/启用` controls random names and is enabled by default (section 9).
 - Changing these switches, the regex timeout, or the ZIP loading order triggers resource reloading on the main thread.
 - Under `[3UI]`, `EnableTMPFontReplace` controls TMP primary font replacement. Font settings take effect on the next game start. [Font setup](../../README.md#using-a-textmesh-pro-font)
 - Configure the `ReloadTranslateResource` shortcut to reload manually. It is unbound by default and triggers only once per key press.
@@ -525,7 +525,7 @@ Some game strings need a translation that must stay out of the general-text dict
 
 | Kind | Folder | Switch | Key |
 | --- | --- | --- | --- |
-| Random names | `RandomName` | `Enabled/启用` in `8RandomName`, disabled by default | A name from a random-name getter or a random-name button |
+| Random names | `RandomName` | `Enabled/启用` in `8RandomName`, enabled by default | A name from a random-name getter or a random-name button |
 
 Scoped files use the general-text JSONL format of section 4 with `original` and `text`, and exact matching only. Rows with `"regex":true` are ignored, and the load log counts them. Loading order, overrides, subdirectories, and ZIP packs follow section 2.
 
@@ -537,7 +537,7 @@ Random names:
 
 - The getter hook replaces the result of the three random-name getters (last name, first name, and player name). It covers the default names when an edit screen opens and when a new player status starts.
 - The button hook covers the three random buttons (last name, first name, and nickname) on each of the four name panels. After the game writes the random name into the input field, the hook replaces it with the translation.
-- In both cases, the game then stores the translation as it stores a typed name. The switch is disabled by default because the button hook reads private game fields, and because the game stores the translated name.
+- In both cases, the game then stores the translation as it stores a typed name. The button hook reads private game fields, and the game stores the translated name. To keep the Japanese names, turn the switch off.
 - The button hook reads only the field of the pressed button. A name that the player typed is never translated.
 - One key has one translation for all getters and buttons.
 - Names already stored in a character or a save do not change. A reload affects only names generated afterwards.
